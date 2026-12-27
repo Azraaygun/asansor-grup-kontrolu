@@ -1,0 +1,19 @@
+# Temel
+numpy
+matplotlib
+gymnasium
+pytest
+# S-Ring çekirdeği ve optimizasyon (H1, H2, H4)
+numba
+pymoo
+scipy
+# Trafik tanıma / tahmin (H3)
+scikit-learn
+statsmodels
+torch
+# Derin pekiştirmeli öğrenme (H4, strateji 3)
+stable-baselines3
+# Sonuçları Excel dosyasına yazmak için
+openpyxl
+# Yapay zekâ eğitimi (nöroevrim)
+cma

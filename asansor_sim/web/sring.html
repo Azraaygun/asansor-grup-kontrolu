@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22none%22 stroke=%22%23338ced%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
+<title>S-Ring — Asansör Grup Kontrolü</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<link rel="stylesheet" href="style.css">
+<style>
+  #clock { font-size: 22px; }
+  .typepill { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .02em;
+    background: rgba(255,255,255,0.08); color: var(--text); }
+  .note { font-size: 12px; line-height: 1.45; color: var(--warn); background: rgba(242,166,0,0.08);
+    border: 1px solid rgba(242,166,0,0.25); padding: 8px 10px; border-radius: 8px; }
+  .note:empty { display: none; }
+  .muted { font-size: 11px; color: var(--text-3); line-height: 1.45; margin-top: 6px; }
+  .progress { height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .jobmsg { font-size: 12px; color: var(--text-2); margin-top: 6px; min-height: 16px; }
+  .chips.cfg .chip { min-width: 40px; }
+  #pareto { width: 100%; height: 165px; display: block; cursor: crosshair; }
+  #strip { width: 100%; height: 28px; display: block; }
+  #chart-h1 { width: 100%; height: 52px; display: block; }
+  .slider { width: 100%; accent-color: var(--accent); }
+  .slider-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+  #right { width: 360px; gap: 10px; padding: 14px 16px; }
+  #right #events li { padding: 3px 8px; animation: none; }
+  #right .section-title { margin-bottom: 6px; }
+  #right .kpi .value { font-size: 19px; }
+  #right .kpi { padding: 8px 10px; }
+  .kpi .value.bad { color: #ff6b6b; }
+  .kpi .value.ok { color: var(--ok); }
+  .ev-skip b { color: #f2a600; } .ev-stop b { color: var(--ok); } .ev-forced b { color: var(--text-2); }
+  .cust-label { padding: 2px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+    background: rgba(17,20,24,0.86); border: 1px solid var(--panel-border); font-variant-numeric: tabular-nums; }
+  .car-badge.flash-stop { box-shadow: 0 0 0 2px var(--ok); }
+  .car-badge.flash-skip { box-shadow: 0 0 0 2px #f2a600; }
+  .car-badge .act { font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="labels"></div>
+<div id="loading">S-Ring yükleniyor…</div>
+
+<div id="topbar" class="panel">
+  <div id="brand">
+    <h1>Asansör Grup Kontrolü</h1>
+    <p id="buildinginfo">—</p>
+  </div>
+  <nav class="tabs"><a href="./">Ayrıntılı simülatör</a><a href="sring.html" class="active">S-Ring (rapor çekirdeği)</a><a href="sonuclar.html">Sonuçlar</a></nav>
+  <div id="clockwrap">
+    <div id="clock">Çevrim 0</div>
+    <div>
+      <div id="status" class="pill"><span class="dot"></span><span>Durdu</span></div>
+      <div id="daybar" style="margin-top:8px"><div></div></div>
+    </div>
+  </div>
+  <div id="topright">
+    <span>Trafik</span><span id="typepill" class="typepill">—</span>
+  </div>
+</div>
+
+<div id="left" class="panel">
+  <div>
+    <p class="section-title">Simülasyon</p>
+    <div class="row">
+      <button class="btn primary" id="btn-run">Başlat</button>
+      <button class="btn" id="btn-reset">Sıfırla</button>
+    </div>
+  </div>
+  <div>
+    <p class="section-title">Hız (çevrim / saniye)</p>
+    <div class="chips" id="speeds"></div>
+  </div>
+  <div>
+    <p class="section-title">Bina (makale Tablo 2)</p>
+    <div class="chips cfg" id="configs"></div>
+    <p class="muted" id="cfginfo"></p>
+  </div>
+  <div>
+    <p class="section-title">Trafik senaryosu</p>
+    <div class="opts" id="scenarios"></div>
+  </div>
+  <div>
+    <p class="section-title">Politika — dur / geç kararı</p>
+    <div class="opts" id="policies"></div>
+    <div id="libpref" style="display:none; margin-top:10px">
+      <input type="range" min="0" max="100" value="50" class="slider" id="libq">
+      <div class="slider-labels"><span>bekleme odaklı</span><span>durma odaklı</span></div>
+    </div>
+    <div class="note" id="policynote" style="margin-top:10px"></div>
+  </div>
+  <div>
+    <p class="section-title">Optimizasyon (arka planda)</p>
+    <div class="row" style="flex-direction:column">
+      <button class="btn" id="btn-nsga">NSGA-II ile Pareto cephesi bul</button>
+      <button class="btn" id="btn-lib">Politika kütüphanesi oluştur (4 tip)</button>
+    </div>
+    <div class="progress"><div id="jobbar"></div></div>
+    <div class="jobmsg" id="jobmsg"></div>
+    <button class="btn" id="btn-cancel" style="display:none; margin-top:6px">İptal</button>
+  </div>
+  <div>
+    <p class="section-title">Kamera</p>
+    <div class="chips" id="cams"></div>
+  </div>
+</div>
+
+<div id="right" class="panel">
+  <div>
+    <p class="section-title">Ölçümler (bu koşu)</p>
+    <div id="kpis">
+      <div class="kpi"><div class="label">f1 · bekleyen yolcu oranı</div><div class="value" id="k-f1">0</div></div>
+      <div class="kpi"><div class="label">f2 · durma oranı</div><div class="value" id="k-f2">0</div></div>
+      <div class="kpi"><div class="label">En fazla atlama (kısıt ≤ 4)</div><div class="value" id="k-skip">0</div></div>
+      <div class="kpi"><div class="label">4'ten fazla atlanan</div><div class="value" id="k-viol">0<small>%</small></div></div>
+      <div class="kpi"><div class="label">Taşınan yolcu</div><div class="value" id="k-served">0</div></div>
+      <div class="kpi"><div class="label">Şu an bekleyen düğüm</div><div class="value" id="k-wait">0</div></div>
+    </div>
+  </div>
+  <div>
+    <div class="chart-head"><p class="section-title">Pareto cephesi — noktaya tıkla, o politika çalışsın</p></div>
+    <canvas id="pareto"></canvas>
+    <p class="muted" id="hvinfo">Henüz cephe yok. Soldan "NSGA-II ile Pareto cephesi bul".</p>
+  </div>
+  <div>
+    <div class="chart-head"><p class="section-title">Trafik senaryosu</p><span id="c-type"></span></div>
+    <canvas id="strip"></canvas>
+  </div>
+  <div>
+    <div class="chart-head"><p class="section-title">Bekleyen düğüm oranı (pencere)</p><span id="c-h1"></span></div>
+    <canvas id="chart-h1"></canvas>
+  </div>
+  <div>
+    <p class="section-title">Son kararlar</p>
+    <ul id="events"></ul>
+  </div>
+</div>
+
+<div id="legend" class="panel"></div>
+<div id="hint" class="panel">Sol tık: döndür · Sağ tık: kaydır · Tekerlek: yakınlaş · Boşluk: başlat/durdur</div>
+
+<script type="module" src="./sring.js"></script>
+</body>
+</html>

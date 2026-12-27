@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%224%22 y=%221%22 width=%228%22 height=%2214%22 rx=%221%22 fill=%22%23338ced%22/%3E%3C/svg%3E">
+<title>Asansör Grup Kontrolü — 3D Simülasyon</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="scene"></div>
+<div id="labels"></div>
+<div id="loading">Simülasyon yükleniyor…</div>
+
+<div id="topbar" class="panel">
+  <div id="brand">
+    <h1>Asansör Grup Kontrolü</h1>
+    <p id="buildinginfo">—</p>
+  </div>
+  <nav class="tabs"><a href="./" class="active">Ayrıntılı simülatör</a><a href="sring.html">S-Ring (rapor çekirdeği)</a><a href="sonuclar.html">Sonuçlar</a></nav>
+  <div id="clockwrap">
+    <div id="clock">--:--:--</div>
+    <div>
+      <div id="status" class="pill"><span class="dot"></span><span>Durdu</span></div>
+      <div id="daybar" style="margin-top:8px"><div></div></div>
+    </div>
+  </div>
+  <div id="topright">
+    <span>Politika <b id="tp-policy">—</b></span>
+    <span>·</span>
+    <span>Trafik <b id="tp-rate">—</b></span>
+  </div>
+</div>
+
+<div id="left" class="panel">
+  <div>
+    <p class="section-title">Simülasyon</p>
+    <div class="row">
+      <button class="btn primary" id="btn-run">Başlat</button>
+      <button class="btn" id="btn-reset">Sıfırla</button>
+    </div>
+  </div>
+  <div>
+    <p class="section-title">Hız (simülasyon / gerçek)</p>
+    <div class="chips" id="speeds"></div>
+  </div>
+  <div>
+    <p class="section-title">Politika — kim karar veriyor?</p>
+    <div class="opts" id="policies"></div>
+  </div>
+  <div>
+    <p class="section-title">Trafik senaryosu</p>
+    <div class="opts" id="scenarios"></div>
+  </div>
+  <div>
+    <p class="section-title">Kamera</p>
+    <div class="chips" id="cams"></div>
+  </div>
+</div>
+
+<div id="right" class="panel">
+  <div>
+    <p class="section-title">Anlık ölçümler</p>
+    <div id="kpis">
+      <div class="kpi"><div class="label">Ortalama bekleme</div><div class="value" id="k-avg">0<small>s</small></div></div>
+      <div class="kpi"><div class="label">En uzun bekleme</div><div class="value" id="k-max">0<small>s</small></div></div>
+      <div class="kpi"><div class="label">Şu an bekleyen</div><div class="value" id="k-wait">0<small>kişi</small></div></div>
+      <div class="kpi"><div class="label">Kabinlerde</div><div class="value" id="k-ride">0<small>kişi</small></div></div>
+      <div class="kpi"><div class="label">Teslim edilen</div><div class="value" id="k-done">0<small>kişi</small></div></div>
+      <div class="kpi"><div class="label">Enerji</div><div class="value" id="k-energy">0<small>kWh</small></div></div>
+    </div>
+  </div>
+  <div class="chartbox">
+    <div class="chart-head"><p class="section-title">Trafik yoğunluğu</p><span id="c-rate">yolcu/dk</span></div>
+    <canvas id="chart-traffic"></canvas>
+  </div>
+  <div class="chartbox">
+    <div class="chart-head"><p class="section-title">Bekleyen kişi (30 sn ort.)</p><span id="c-wait"></span></div>
+    <canvas id="chart-wait"></canvas>
+  </div>
+  <div>
+    <p class="section-title">Son kararlar — çağrı → asansör</p>
+    <ul id="events"></ul>
+  </div>
+</div>
+
+<div id="legend" class="panel"></div>
+<div id="hint" class="panel">Sol tık: döndür · Sağ tık: kaydır · Tekerlek: yakınlaş</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.nbi
+*.nbc
+.pytest_cache/
+
+# Editör ve işletim sistemi
+.idea/
+.vscode/
+.DS_Store
+
+# Geçici çıktılar
+*.log
+*.zip
+results/deneme/
+results/veri/log.txt
+results/veri/ilerleme.json
+results/veri/dur
+
+# Gizli bilgi
+.env

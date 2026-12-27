@@ -1,0 +1,21 @@
+gecis,politika,toparlanma_medyan_cevrim,toparlanamayan_%
+gece → sabah,bekleme odaklı,150.0,0.0
+gece → sabah,denge (diz),100.0,0.0
+gece → sabah,durma odaklı,50.0,0.0
+gece → sabah,hep dur (taban),450.0,0.0
+sabah → öğle,bekleme odaklı,100.0,0.0
+sabah → öğle,denge (diz),100.0,0.0
+sabah → öğle,durma odaklı,0.0,0.0
+sabah → öğle,hep dur (taban),200.0,0.0
+öğle → akşam,bekleme odaklı,0.0,0.0
+öğle → akşam,denge (diz),50.0,0.0
+öğle → akşam,durma odaklı,0.0,0.0
+öğle → akşam,hep dur (taban),150.0,0.0
+akşam → gece,bekleme odaklı,100.0,0.0
+akşam → gece,denge (diz),150.0,0.0
+akşam → gece,durma odaklı,350.0,0.0
+akşam → gece,hep dur (taban),250.0,0.0
+sabah → akşam,bekleme odaklı,100.0,0.0
+sabah → akşam,denge (diz),50.0,0.0
+sabah → akşam,durma odaklı,0.0,0.0
+sabah → akşam,hep dur (taban),150.0,0.0

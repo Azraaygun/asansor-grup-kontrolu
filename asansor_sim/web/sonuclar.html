@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Sonuçlar — Asansör Grup Kontrolü</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { overflow: auto; height: auto; }
+  #topbar { position: sticky; top: 16px; margin: 16px; left: auto; right: auto; z-index: 5; }
+  main { max-width: 1240px; margin: 0 auto; padding: 8px 16px 60px; display: flex; flex-direction: column; gap: 16px; }
+  section { background: rgba(22,26,32,.82); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px 20px; }
+  h2 { font-size: 16px; margin: 0 0 4px; } h3 { font-size: 13px; margin: 18px 0 6px; }
+  .sub { font-size: 13px; color: var(--text-2); margin: 0 0 14px; line-height: 1.5; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .bar .btn { flex: none; text-decoration: none; }
+  .progress { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; margin: 12px 0 6px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); }
+  .chips { margin-bottom: 14px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin-bottom: 8px; }
+  .legend span { display: inline-flex; gap: 6px; align-items: center; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--panel-border); white-space: nowrap; }
+  th { color: var(--text-2); font-weight: 600; } th:first-child, td:first-child, .l { text-align: left; }
+  td.best { color: var(--ok); font-weight: 700; }
+  .heat td { text-align: center; border: 2px solid #15191e; padding: 6px 4px; min-width: 46px; }
+  .heat th { text-align: center; }
+  details { border-top: 1px solid var(--panel-border); padding: 10px 0; } summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .md p, .md li { font-size: 13px; color: var(--text-2); line-height: 1.5; } .md td, .md th { white-space: normal; }
+  #err { color: #ff8a8a; font-size: 12px; white-space: pre-wrap; }
+  svg text { font-family: -apple-system, system-ui, sans-serif; }
+  #tip { position: fixed; pointer-events: none; background: #0c0f12; border: 1px solid var(--panel-border); border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="topbar" class="panel">
+  <div id="brand"><h1>Asansör Grup Kontrolü</h1><p id="buildinginfo">Toplanan veriler</p></div>
+  <nav class="tabs"><a href="./">Ayrıntılı simülatör</a><a href="sring.html">S-Ring (rapor çekirdeği)</a><a href="sonuclar.html" class="active">Sonuçlar</a></nav>
+</div>
+<main>
+  <section>
+    <h2>Veri topla</h2>
+    <p class="sub">Bütün politikalar bütün trafik senaryolarında aynı yolcularla çalıştırılır. Yeni sonuçlar eskilerin yerine geçer.</p>
+    <div class="bar">
+      <button class="btn primary" id="full">31 tekrar (rapor için)</button>
+      <button class="btn" id="quick">5 tekrar (hızlı deneme)</button>
+      <button class="btn" id="stop" hidden>Durdur</button>
+      <a class="btn" id="xlsx" href="veriler.xlsx" download hidden>Excel indir</a>
+    </div>
+    <div class="progress" id="pbox" hidden><div id="pbar"></div></div>
+    <div class="sub" id="pmsg" style="margin:8px 0 0"></div><div id="err"></div>
+  </section>
+  <div id="data" style="display:contents"></div>
+  <section id="sring" hidden><h2>S-Ring deneyleri</h2>
+    <p class="sub">Bu özetler terminalden çalıştırılan S-Ring betiklerinin son çıktılarıdır.</p><div id="md"></div></section>
+</main>
+<div id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+const COL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef'];
+const nf = (v, d = 1) => v == null || Number.isNaN(v) ? '–' : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+let D = null, stamp = null, metric = 'avg_wait_s', hp = 'ETA', mdKey = '';
+const post = d => fetch('api/sonuclar', { method: 'POST', body: JSON.stringify(d) }).then(poll);
+$('full').onclick = () => post({ action: 'start', tekrar: 31 });
+$('quick').onclick = () => post({ action: 'start', tekrar: 5 });
+$('stop').onclick = () => post({ action: 'stop' });
+
+async function poll() {
+  let s;
+  try { s = await (await fetch('api/sonuclar')).json(); }
+  catch { $('pmsg').textContent = 'Sunucuya bağlanılamıyor. Terminalde "python gorsel3d.py" çalışıyor mu?'; return; }
+  $('full').disabled = $('quick').disabled = s.running;
+  $('stop').hidden = !s.running; $('pbox').hidden = !s.running;
+  $('err').textContent = s.error;
+  const p = s.progress;
+  if (s.running) {
+    const f = p ? p.done / p.total : 0;
+    $('pbar').style.width = f * 100 + '%';
+    $('pmsg').textContent = p ? `${p.done} / ${p.total} simülasyon · ${p.msg}` + (p.eta ? ` · yaklaşık ${Math.ceil(p.eta)} s kaldı` : '') : 'Başlatılıyor…';
+  } else if (s.data) {
+    const stopped = p && p.msg.startsWith('durduruldu') ? 'Son toplama durduruldu, önceki veriler gösteriliyor. ' : '';
+    $('pmsg').textContent = `${stopped}Son veri: ${s.data.tarih} · ${s.data.tekrar} tekrar · ${s.data.n_kosu.toLocaleString('tr-TR')} simülasyon · ${s.data.n_yolcu.toLocaleString('tr-TR')} yolcu. Dosyalar: ${s.folder}`;
+  } else $('pmsg').textContent = 'Henüz veri yok. Yukarıdaki düğmelerden biriyle başlat.';
+  if (s.data && stamp !== JSON.stringify(s.data)) { stamp = JSON.stringify(s.data); D = s.data; $('xlsx').hidden = false; render(); }
+  const k = JSON.stringify(s.sring);
+  if (k !== mdKey) { mdKey = k; $('sring').hidden = k === '{}';
+    $('md').innerHTML = Object.entries(s.sring).map(([t, m]) => `<details><summary>${esc(t)}</summary><div class="md">${md(m)}</div></details>`).join(''); }
+}
+function md(t) {
+  let h = '', tb = null, ul = false;
+  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const close = () => { if (tb) { h += `<div class="scroll"><table>${tb.map((r, i) => '<tr>' + r.map(c => i ? `<td>${inl(c)}</td>` : `<th>${inl(c)}</th>`).join('') + '</tr>').join('')}</table></div>`; tb = null; } if (ul) { h += '</ul>'; ul = false; } };
+  for (const l of t.split('\n')) {
+    if (l.startsWith('|')) { if (/^\|[\s|:-]+$/.test(l)) continue; tb = tb || []; tb.push(l.split('|').slice(1, -1).map(x => x.trim())); continue; }
+    if (l.startsWith('- ')) { if (!ul) { close(); h += '<ul>'; ul = true; } h += `<li>${inl(l.slice(2))}</li>`; continue; }
+    close();
+    if (l.startsWith('#')) h += `<h3>${inl(l.replace(/^#+\s*/, ''))}</h3>`; else if (l.trim()) h += `<p>${inl(l)}</p>`;
+  }
+  close(); return h;
+}
+const row = (sc, p) => D.summary.find(r => r.senaryo === sc && r.politika === p);
+const legend = () => `<div class="legend">${D.policies.map((p, i) => `<span><i class="swatch" style="background:${COL[i]}"></i>${p}</span>`).join('')}</div>`;
+function chips(items, cur, attr) { return `<div class="chips">${items.map(([v, l]) => `<button class="chip ${v === cur ? 'active' : ''}" data-${attr}="${v}">${l}</button>`).join('')}</div>`; }
+
+function bars() {
+  const W = 1180, H = 300, L = 52, B = 30, T = 14, sc = D.scenarios.filter(s => !(metric === 'energy_kwh' || metric === 'total_stops') || s !== 'Ofis günü');
+  const mx = Math.max(...sc.flatMap(s => D.policies.map(p => row(s, p)[metric] + row(s, p)[metric + '_std']))) * 1.05;
+  const mag = 10 ** Math.floor(Math.log10(mx)), top = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map(k => k * mag).find(v => v >= mx);
+  const Y = v => T + (H - B - T) * (1 - v / top), gw = (W - L) / sc.length, bw = Math.min(38, gw / (D.policies.length + 1.8) - 3);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = top * i / 4; g += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.07)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#9aa3ad">${nf(v, top < 10 ? 1 : 0)}</text>`; }
+  sc.forEach((s, i) => {
+    const cx = L + gw * (i + .5);
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#eceef1">${s}</text>`;
+    D.policies.forEach((p, j) => {
+      const r = row(s, p), v = r[metric], e = r[metric + '_std'], x = cx + (j - D.policies.length / 2) * (bw + 3);
+      g += `<rect x="${x}" y="${Y(v)}" width="${bw}" height="${Math.max(0, Y(0) - Y(v))}" rx="3" fill="${COL[j]}" data-tip="${s} · ${p}: ${nf(v, 2)} ± ${nf(e, 2)}"/>
+        <line x1="${x + bw / 2}" x2="${x + bw / 2}" y1="${Y(v + e)}" y2="${Y(Math.max(0, v - e))}" stroke="#eceef1" stroke-width="1.5" pointer-events="none"/>`;
+    });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
+}
+function heat() {
+  const h = D.heat[hp], all = Object.values(D.heat).flat(2).filter(v => v != null).sort((a, b) => a - b), cap = all[Math.floor(all.length * .9)];
+  let t = `<tr><th>Kat</th>${D.hours.map(x => `<th>${String(x).padStart(2, '0')}:00</th>`).join('')}</tr>`;
+  for (let f = h.length - 1; f >= 0; f--) t += `<tr><th>${f ? f : 'Zemin'}</th>${h[f].map((v, i) => {
+    if (v == null) return '<td>–</td>';
+    const a = Math.min(v / cap, 1);
+    return `<td style="background:rgba(51,140,237,${.06 + .84 * a})" data-tip="${f ? 'Kat ' + f : 'Zemin'}, saat ${D.hours[i]}: ${nf(v)} s bekleme, günde ${nf(D.arrivals[f][i])} yolcu">${nf(v, 0)}</td>`; }).join('')}</tr>`;
+  return `<div class="scroll"><table class="heat">${t}</table></div>`;
+}
+function person() {
+  const [A, B] = ['Yapay zekâ, sayıyı bilmeyen', 'Yapay zekâ, sayıyı bilen'];
+  if (!D.policies.includes(A) || !D.policies.includes(B)) return '';
+  const rows = D.scenarios.map(s => { const a = row(s, A).avg_wait_s, b = row(s, B).avg_wait_s, e = row(s, 'ETA, kararı güncelleyen').avg_wait_s,
+    t = D.stats.find(r => r.senaryo === s && r.olcum === D.metrics.avg_wait_s && r.A === A && r.B === B);
+    return `<tr><td>${s}</td><td>${nf(e, 2)}</td><td>${nf(a, 2)}</td><td>${nf(b, 2)}</td><td>${nf(b - a, 2)} s (%${nf(100 * (b - a) / a)})</td><td>${t.anlamli}</td></tr>`; }).join('');
+  return `<section><h2>Katta kaç kişi beklediğini bilmek işe yarıyor mu?</h2><p class="sub">İki yapay zekânın ağı ve eğitimi aynı. Tek fark: biri yalnızca düğmeleri görür, diğeri bekleyen kişi sayısını da görür. Ortalama bekleme, saniye.</p>
+    <div class="scroll"><table><tr><th>Senaryo</th><th>ETA, kararı güncelleyen</th><th>Sayıyı bilmeyen</th><th>Sayıyı bilen</th><th>Sayıyı bilmenin etkisi</th><th>Fark anlamlı mı</th></tr>${rows}</table></div></section>`;
+}
+function render() {
+  $('buildinginfo').textContent = `${D.bina[0]} kat · ${D.bina[1]} asansör · ${D.bina[2]} kişi kapasite`;
+  const big = metric === 'energy_kwh' || metric === 'total_stops';
+  const cols = ['avg_wait_s', 'p95_wait_s', 'long_wait_pct', 'avg_journey_s', 'energy_kwh', 'total_stops'];
+  const table = D.scenarios.map(s => {
+    const best = Object.fromEntries(cols.map(c => [c, Math.min(...D.policies.map(p => row(s, p)[c]))]));
+    return D.policies.map((p, i) => `<tr><td>${i ? '' : `<b>${s}</b>`}</td><td class="l">${p}</td>${cols.map(c => { const r = row(s, p), d = c === 'total_stops' ? 0 : 1;
+      return `<td class="${r[c] === best[c] ? 'best' : ''}">${nf(r[c], d)} ± ${nf(r[c + '_std'], d)}</td>`; }).join('')}</tr>`).join(''); }).join('');
+  const st = D.stats.filter(r => r.A !== 'Rastgele').map(r => `<tr><td>${r.senaryo}</td><td class="l">${r.olcum}</td><td class="l">${r.A} − ${r.B}</td><td>${nf(r.medyan_fark_A_eksi_B, 2)}</td><td>${r.p_duzeltilmis < .001 ? '&lt; 0,001' : nf(r.p_duzeltilmis, 3)}</td><td>${r.anlamli}</td></tr>`).join('');
+  $('data').innerHTML = `
+  <section><h2>Politikaların karşılaştırması</h2><p class="sub">Küçük değer daha iyi. Beyaz çizgi tekrarlar arasındaki standart sapma.${big ? ' Ofis günü 11 saat sürdüğü için bu ölçümde grafiğe konmadı; tabloda var.' : ''}</p>
+    ${chips(Object.entries(D.metrics), metric, 'm')}${legend()}${bars()}</section>
+  <section><h2>Özet tablo</h2><p class="sub">${D.tekrar} tekrarın ortalaması ± standart sapma. Yeşil: o senaryodaki en düşük değer.</p>
+    <div class="scroll"><table><tr><th>Senaryo</th><th class="l">Politika</th>${cols.map(c => `<th>${D.metrics[c]}</th>`).join('')}</tr>${table}</table></div></section>
+  ${person()}
+  <section><h2>Hangi katta, hangi saatte bekleniyor?</h2><p class="sub">Ofis günü, ortalama bekleme (saniye). Koyu mavi daha uzun bekleme.</p>
+    ${chips(D.policies.map(p => [p, p]), hp, 'h')}${heat()}</section>
+  <section><details><summary>İstatistik testi: farklar şans eseri mi?</summary>
+    <p class="sub" style="margin-top:10px">Eşleştirilmiş Wilcoxon testi, Benjamini-Hochberg düzeltmesi, sınır 0,05. Negatif fark: ilk yazılan politika daha düşük.${D.tekrar < 6 ? ' 5 tekrarda bu test anlamlılık gösteremez; 31 tekrar kullan.' : ''}</p>
+    <div class="scroll"><table><tr><th>Senaryo</th><th class="l">Ölçüm</th><th class="l">Fark</th><th>Medyan fark</th><th>Düzeltilmiş p</th><th>Anlamlı mı</th></tr>${st}</table></div></details></section>`;
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { metric = b.dataset.m; render(); });
+  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { hp = b.dataset.h; render(); });
+}
+addEventListener('mousemove', e => { const t = e.target.closest?.('[data-tip]'), b = $('tip'); b.style.display = t ? 'block' : 'none';
+  if (t) { b.textContent = t.dataset.tip; b.style.left = Math.min(e.clientX + 14, innerWidth - b.offsetWidth - 8) + 'px'; b.style.top = e.clientY + 14 + 'px'; } });
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>
